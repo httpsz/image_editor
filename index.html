@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Image Editor</title>
+
+<script src="core/object.js"></script>
+<script src="core/history.js"></script>
+<script src="objects/text.js"></script>
+<script src="objects/shape.js"></script>
+<script src="objects/image.js"></script>
+<script src="core/canvas.js"></script>
+<script src="ui/panel-left.js"></script>
+<script src="ui/panel-right.js"></script>
+<script src="ui/toolbar.js"></script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap');
+
+:root {
+  --bg:      #0e0e0e;
+  --panel:   #171717;
+  --panel2:  #1e1e1e;
+  --border:  #2a2a2a;
+  --accent:  #e8ff47;
+  --text:    #f0f0f0;
+  --muted:   #666;
+  --radius:  6px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Space Mono', monospace;
+  height: 100vh;
+  display: grid;
+  grid-template-rows: 48px 1fr;
+  overflow: hidden;
+}
+
+/* ── ツールバー ── */
+.toolbar {
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+}
+.toolbar-sep { width: 1px; height: 24px; background: var(--border); margin: 0 4px; }
+.tb-btn {
+  padding: 5px 12px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.tb-btn:hover { border-color: var(--accent); color: var(--accent); }
+.tb-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.tb-btn.accent { background: var(--accent); color: #0e0e0e; border-color: var(--accent); font-weight: 700; }
+.tb-btn.accent:hover { background: #f5ff80; }
+.tb-title { font-size: 13px; font-weight: 700; margin-right: 8px; }
+.tb-title span { color: var(--accent); }
+.tb-spacer { flex: 1; }
+
+/* キャンバスサイズ入力 */
+.canvas-size {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.canvas-size input {
+  width: 52px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  padding: 4px 6px;
+  outline: none;
+}
+.canvas-size input:focus { border-color: var(--accent); }
+
+/* ── メインエリア ── */
+.main {
+  display: grid;
+  grid-template-columns: 260px 1fr 220px;
+  overflow: hidden;
+}
+
+/* ── 左パネル ── */
+.panel-left-wrap {
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+#panelLeft {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+.empty-hint { font-size: 11px; color: var(--muted); padding: 12px 0; text-align: center; }
+.prop-section {
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-top: 10px;
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.prop-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.prop-row label { font-size: 11px; color: var(--muted); min-width: 70px; }
+.prop-row input[type="text"],
+.prop-row input[type="number"],
+.prop-row select,
+.prop-row textarea {
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  padding: 5px 7px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.prop-row input:focus,
+.prop-row select:focus,
+.prop-row textarea:focus { border-color: var(--accent); }
+.prop-row textarea { resize: vertical; min-height: 60px; }
+.prop-row input[type="color"] {
+  width: 36px; height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1px;
+  background: var(--bg);
+  cursor: pointer;
+}
+.prop-row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.prop-group { display: flex; flex-direction: column; gap: 3px; }
+.prop-group label { font-size: 10px; color: var(--muted); }
+.prop-group input {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  padding: 5px 7px;
+  outline: none;
+  width: 100%;
+}
+.prop-group input:focus { border-color: var(--accent); }
+.range-wrap { display: flex; align-items: center; gap: 6px; flex: 1; }
+.range-wrap input[type="range"] { flex: 1; }
+.range-wrap span { font-size: 11px; color: var(--muted); min-width: 32px; text-align: right; }
+.align-group { display: flex; gap: 3px; flex: 1; }
+.align-btn {
+  flex: 1;
+  padding: 5px 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: center;
+}
+.align-btn:hover { border-color: var(--accent); color: var(--text); }
+.align-btn.active { background: var(--accent); color: #0e0e0e; border-color: var(--accent); font-weight: 700; }
+.prop-btn {
+  padding: 7px 10px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  cursor: pointer;
+  width: 100%;
+  transition: all 0.15s;
+}
+.prop-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── キャンバスエリア ── */
+.canvas-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  overflow: auto;
+  position: relative;
+  gap: 12px;
+}
+.canvas-bg-hint {
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 1px;
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.canvas-wrapper {
+  background: repeating-conic-gradient(#1e1e1e 0% 25%, #171717 0% 50%) 0 0 / 16px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  position: relative;
+}
+canvas { display: block; cursor: crosshair; }
+
+/* ── 右パネル ── */
+.panel-right-wrap {
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+.panel-right-header {
+  padding: 10px 12px;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--muted);
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+}
+#panelRight {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+}
+.obj-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background 0.1s;
+  border: 1px solid transparent;
+}
+.obj-row:hover { background: var(--panel2); }
+.obj-row.active { background: var(--panel2); border-color: var(--accent); }
+.obj-icon { font-size: 12px; width: 18px; text-align: center; }
+.obj-name { flex: 1; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.obj-vis-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px;
+  opacity: 0.6;
+  transition: opacity 0.1s;
+}
+.obj-vis-btn:hover { opacity: 1; }
+
+/* ── 右クリックメニュー ── */
+.context-menu {
+  position: fixed;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px;
+  z-index: 9999;
+  min-width: 150px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+}
+.context-item {
+  padding: 8px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background 0.1s;
+}
+.context-item:hover { background: var(--border); }
+.context-item.danger { color: #ff6b6b; }
+.context-sep { height: 1px; background: var(--border); margin: 3px 0; }
+
+/* ── スクロールバー設定 ── */
+input[type="range"] {
+  -webkit-appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  outline: none;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px; height: 13px;
+  border-radius: 50%;
+  background: var(--text);
+  border: 2px solid var(--bg);
+}
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* ── トースト ── */
+#toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 20px;
+  font-size: 12px;
+  opacity: 0;
+  transition: all 0.2s;
+  pointer-events: none;
+  z-index: 9999;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ── 背景設定行 ── */
+.bg-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.bg-row input[type="color"] {
+  width: 30px; height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px;
+  background: var(--bg);
+  cursor: pointer;
+}
+.bg-row input[type="checkbox"] { cursor: pointer; }
+</style>
+</head>
+<body>
+
+<!-- ── ツールバー ── -->
+<div class="toolbar">
+  <span class="tb-title">Image <span>Editor</span></span>
+  <div class="toolbar-sep"></div>
+
+  <!-- オブジェクト追加 -->
+  <button class="tb-btn accent" onclick="toolbar.addText()">＋ テキスト</button>
+  <button class="tb-btn accent" onclick="toolbar.addShape()">＋ 図形</button>
+  <button class="tb-btn accent" onclick="toolbar.addImage()">＋ 画像</button>
+
+  <div class="toolbar-sep"></div>
+
+  <!-- Undo / Redo -->
+  <button class="tb-btn" id="btnUndo" onclick="history.undo()" disabled>↩ Undo</button>
+  <button class="tb-btn" id="btnRedo" onclick="history.redo()" disabled>↪ Redo</button>
+
+  <div class="toolbar-sep"></div>
+
+  <!-- キャンバスサイズ -->
+  <div class="canvas-size">
+    <span>W</span>
+    <input type="number" id="cvW" value="800" min="1" max="4096" onchange="applyCanvasSize()">
+    <span>H</span>
+    <input type="number" id="cvH" value="600" min="1" max="4096" onchange="applyCanvasSize()">
+    <span>px</span>
+  </div>
+
+  <div class="toolbar-sep"></div>
+
+  <!-- 背景 -->
+  <div class="bg-row">
+    <span>背景</span>
+    <input type="checkbox" id="bgTransparent" checked onchange="applyBg()">
+    <label for="bgTransparent" style="cursor:pointer">透過</label>
+    <input type="color" id="bgColor" value="#000000" oninput="applyBg()">
+  </div>
+
+  <div class="tb-spacer"></div>
+
+  <!-- 書き出し -->
+  <button class="tb-btn" onclick="toolbar.copyImage()">📋 コピー</button>
+  <button class="tb-btn" onclick="toolbar.downloadPNG()">↓ PNG</button>
+</div>
+
+<!-- ── メイン ── -->
+<div class="main">
+
+  <!-- 左パネル -->
+  <div class="panel-left-wrap">
+    <div id="panelLeft">
+      <div class="empty-hint">オブジェクトを選択してください</div>
+    </div>
+  </div>
+
+  <!-- キャンバスエリア -->
+  <div class="canvas-area" id="canvasArea">
+    <div class="canvas-bg-hint">PREVIEW — ドロップで画像追加</div>
+    <div class="canvas-wrapper">
+      <canvas id="mainCanvas" width="800" height="600"></canvas>
+    </div>
+  </div>
+
+  <!-- 右パネル -->
+  <div class="panel-right-wrap">
+    <div class="panel-right-header">オブジェクト一覧</div>
+    <div id="panelRight">
+      <div class="empty-hint">オブジェクトなし</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- 右クリックメニュー -->
+<div class="context-menu" id="contextMenu" style="display:none"></div>
+
+<!-- トースト -->
+<div id="toast"></div>
+
+<script>
+// ── 初期化 ──
+const cm      = new CanvasManager(document.getElementById('mainCanvas'));
+const panelL  = new PanelLeft(cm);
+const panelR  = new PanelRight(cm);
+const toolbar = new Toolbar(cm, panelL, panelR);
+
+// History: シリアライズ/デシリアライズ
+const history = new History(
+  () => cm.serialize(),
+  (state) => {
+    cm.deserialize(state);
+    panelL.render(cm.selected);
+    panelR.render();
+  }
+);
+history.push(); // 初期状態を積む
+
+// 変更時にHistoryとUIを更新
+cm.onChange = (type) => {
+  panelR.render();
+  if (type === 'commit') history.push();
+};
+
+cm.onSelect = (obj) => {
+  panelL.render(obj);
+  panelR.render();
+};
+
+// ── 右クリックメニュー ──
+const ctxMenu = document.getElementById('contextMenu');
+
+cm.onContextRequest = (e, obj) => {
+  if (!obj) { hideCtx(); return; }
+  cm.select(obj);
+
+  ctxMenu.innerHTML = '';
+  const add = (label, fn, danger = false) => {
+    const item = document.createElement('div');
+    item.className = 'context-item' + (danger ? ' danger' : '');
+    item.textContent = label;
+    item.onclick = () => { fn(); hideCtx(); };
+    ctxMenu.appendChild(item);
+  };
+  const sep = () => {
+    const s = document.createElement('div');
+    s.className = 'context-sep';
+    ctxMenu.appendChild(s);
+  };
+
+  add('最前面へ',    () => { cm.bringToFront(obj); panelR.render(); });
+  add('前面へ',      () => { cm.bringForward(obj);  panelR.render(); });
+  add('背面へ',      () => { cm.sendBackward(obj);   panelR.render(); });
+  add('最背面へ',    () => { cm.sendToBack(obj);     panelR.render(); });
+  sep();
+  add('このオブジェクトをDL', () => {
+    // 選択オブジェクトだけをDL
+    const tmp = document.createElement('canvas');
+    tmp.width  = obj.width  + 20;
+    tmp.height = obj.height + 20;
+    const tc   = tmp.getContext('2d');
+    const ox   = obj.x; const oy = obj.y;
+    obj.x = 10; obj.y = 10;
+    obj.draw(tc);
+    obj.x = ox; obj.y = oy;
+    const link = document.createElement('a');
+    link.download = (obj.name || 'object') + '.png';
+    link.href = tmp.toDataURL('image/png');
+    link.click();
+  });
+  sep();
+  add('削除', () => { cm.remove(obj); }, true);
+
+  ctxMenu.style.display = 'block';
+  ctxMenu.style.left = e.clientX + 'px';
+  ctxMenu.style.top  = e.clientY + 'px';
+};
+
+function hideCtx() { ctxMenu.style.display = 'none'; }
+document.addEventListener('click', hideCtx);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideCtx(); });
+
+// ── キャンバスサイズ変更 ──
+function applyCanvasSize() {
+  const w = Math.max(1, +document.getElementById('cvW').value);
+  const h = Math.max(1, +document.getElementById('cvH').value);
+  cm.resize(w, h);
+  history.push();
+}
+
+// ── 背景設定 ──
+function applyBg() {
+  const transparent = document.getElementById('bgTransparent').checked;
+  const color       = document.getElementById('bgColor').value;
+  cm.bgColor = transparent ? null : color;
+  cm.render();
+  history.push();
+}
+</script>
+</body>
+</html>
